@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { alterarMinhaSenha, buscarMeuPerfil, fazerLogin } from '../services/authService';
 import { configurarTokenApi } from '../services/api';
+import { registrarDispositivoPush, removerDispositivoPush } from '../services/notificacaoPush';
 
 const AuthContext = createContext();
 const CHAVE_SESSAO = '@studio_tatto/sessao_v1';
@@ -19,6 +20,7 @@ export function AuthProvider({ children }) {
   const [carregandoSessao, setCarregandoSessao] = useState(true);
   const [fotoPerfil, setFotoPerfil] = useState(null);
   const versaoFoto = useRef(0);
+  const registroPush = useRef(Promise.resolve());
 
   const email = usuario?.email || '';
   const nome = usuario?.nome || nomeDoEmail(email);
@@ -64,6 +66,15 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    if (!token) return undefined;
+    let ativo = true;
+    registroPush.current = registrarDispositivoPush(() => ativo).catch((erro) => {
+      console.warn('Não foi possível registrar as notificações push:', erro?.message || erro);
+    });
+    return () => { ativo = false; };
+  }, [token]);
+
+  useEffect(() => {
     let ativo = true;
     const versao = ++versaoFoto.current;
     setFotoPerfil(null);
@@ -104,6 +115,11 @@ export function AuthProvider({ children }) {
   };
 
   const sair = async () => {
+    try {
+      await registroPush.current;
+      await removerDispositivoPush();
+    } catch {    }
+    
     versaoFoto.current += 1;
     setToken(null);
     setUsuario(null);
